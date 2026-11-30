@@ -4,7 +4,7 @@ Every fish you posses in the inventory shows up in the camp cooking menu next to
 
 ## Features
 
-- Shorefish, Tideswimmer, Dried Fish, Exquisite Dried Fish and Norgan Salmon can be cooked at camp.
+- Shorefish, Tideswimmer, Dried Fish, Exquisite Dried Fish and Norgan Salmon can be cooked at camp, aged and rotten variants too.
 - Each kind of fish has its own cooking video.
 - No game files are replaced.
 
