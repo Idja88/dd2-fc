@@ -1,0 +1,16 @@
+# SDK dumps and logs copied from the game folder
+il2cpp_dump.json
+*.log
+re2_framework_log*.txt
+
+# Local copy of the REFramework documentation (see docs/reframework-notes.md)
+docs/reframework-book/
+
+# Video previews for checking before install
+preview/
+
+# Release archives (tools/package.py)
+dist/
+
+# Source videos (large; the encoded videos are in natives/)
+reframework/autorun/movies/

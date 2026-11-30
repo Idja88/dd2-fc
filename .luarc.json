@@ -1,0 +1,4 @@
+{
+    "runtime.version": "Lua 5.4",
+    "diagnostics.globals": ["sdk", "re", "log", "imgui", "json", "fs", "draw", "reframework", "imguizmo", "Vector2f", "Vector3f", "Vector4f", "Quaternion", "Matrix4x4f", "ValueType"]
+}
