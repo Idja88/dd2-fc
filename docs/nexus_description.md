@@ -1,12 +1,12 @@
 # Fish Cooking
 
-Every fish you catch shows up in the camp cooking menu next to your meat, plays its own cooking video and grants an equal meat buff.
+Every fish you posses in the inventory shows up in the camp cooking menu next to your meat, plays its own cooking video and grants an equal meat buff.
 
 ## Features
 
-- Shorefish, Tideswimmer, Dried Fish, Exquisite Dried Fish and Norgan Salmon (with their aged and rotten forms) can be cooked at camp.
-- Each kind of fish has its own cooking video, day and night.
-- No game files are replaced: the mod adds new files only.
+- Shorefish, Tideswimmer, Dried Fish, Exquisite Dried Fish and Norgan Salmon can be cooked at camp.
+- Each kind of fish has its own cooking video.
+- No game files are replaced.
 
 ## Requirements
 
@@ -15,7 +15,7 @@ Every fish you catch shows up in the camp cooking menu next to your meat, plays 
 
 ## Installation
 
-Unpack the archive into the game folder (the one with `DD2.exe`), so that `reframework` and `natives` merge with the existing folders.
+Unpack the archive into the game folder.
 
 To check that it works, open the REFramework menu and expand **Fish Cooking**: it should say `files: all present`.
 
@@ -29,8 +29,6 @@ Delete these from the game folder:
 - `natives/STM/streaming/Movie/mv/fc0101` … `fc0105`
 
 ## Which fish gives which buff
-
-Each fish gives the buff of a meat:
 
 | Fish | Meat |
 |---|---|
