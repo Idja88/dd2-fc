@@ -6,7 +6,6 @@ Every fish you catch shows up in the camp cooking menu next to your meat, plays 
 
 - Shorefish, Tideswimmer, Dried Fish, Exquisite Dried Fish and Norgan Salmon (with their aged and rotten forms) can be cooked at camp.
 - Each kind of fish has its own cooking video, day and night.
-- Meat works exactly as before, including its videos.
 - No game files are replaced: the mod adds new files only.
 
 ## Requirements
@@ -33,7 +32,7 @@ Delete these from the game folder:
 
 Each fish gives the buff of a meat:
 
-| Fish | Cooks like |
+| Fish | Meat |
 |---|---|
 | Shorefish / Aged / Rotten | Scrag of Beast / Aged / Rotten |
 | Tideswimmer / Aged / Rotten | Beast-Steak / Aged / Rotten |
