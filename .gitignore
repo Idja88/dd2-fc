@@ -3,8 +3,9 @@ il2cpp_dump.json
 *.log
 re2_framework_log*.txt
 
-# Local copy of the REFramework documentation (see docs/reframework-notes.md)
+# Local copy of the REFramework documentation and notes on it
 docs/reframework-book/
+docs/reframework-notes.md
 
 # Video previews for checking before install
 preview/
