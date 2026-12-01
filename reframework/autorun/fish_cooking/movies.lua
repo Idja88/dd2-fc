@@ -209,12 +209,33 @@ local function getter(obj, name)
     return ok and tostring(value) or "?"
 end
 
+-- Returns the elements of an array returned by a game method as a Lua list. REFramework
+-- builds differ: the result can be a SystemArray wrapper, a plain Lua table, or a managed
+-- System.Array object without the wrapper's methods.
+local function array_elements(array)
+    if array == nil then return {} end
+    if type(array) == "table" then return array end
+    if array.get_elements ~= nil then return array:get_elements() end
+    local ok, length = pcall(array.call, array, "get_Length")
+    if ok and type(length) == "number" then
+        local elements = {}
+        for i = 0, length - 1 do
+            elements[#elements + 1] = array:call("GetValue(System.Int32)", i)
+        end
+        return elements
+    end
+    local name = "?"
+    pcall(function() name = array:get_type_definition():get_full_name() end)
+    error(string.format("cannot read array: Lua type %s, game type %s", type(array), name))
+end
+
 local function find_movie(object_name)
     local scene_manager = sdk.get_native_singleton("via.SceneManager")
     local scene = sdk.call_native_func(scene_manager, sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
     local found = scene and scene:call("findComponents(System.Type)", sdk.typeof("via.movie.Movie"))
-    for _, movie in ipairs(found and found:get_elements() or {}) do
-        if movie:call("get_GameObject"):call("get_Name") == object_name then return movie end
+    for _, movie in ipairs(array_elements(found)) do
+        local game_object = movie and movie:call("get_GameObject")
+        if game_object ~= nil and game_object:call("get_Name") == object_name then return movie end
     end
     return nil
 end
