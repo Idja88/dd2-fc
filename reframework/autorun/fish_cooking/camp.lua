@@ -205,10 +205,14 @@ function M.install(note_fn, listeners_)
 end
 
 function M.status()
-    local text = string.format("camp: list calls=%d, fish rows disguised=%d, fish cooked=%d",
-        stats.list_calls, stats.disguised, stats.cooked)
-    if #errors > 0 then text = text .. "\nERRORS: " .. table.concat(errors, "; ") end
-    return text
+    local lines = {
+        "camp:",
+        "  fish cooked: " .. stats.cooked,
+        "  fish rows shown: " .. stats.disguised,
+        "  menu list calls: " .. stats.list_calls,
+    }
+    if #errors > 0 then lines[#lines + 1] = "  errors: " .. table.concat(errors, "; ") end
+    return table.concat(lines, "\n")
 end
 
 return M
