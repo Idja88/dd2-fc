@@ -209,24 +209,25 @@ local function getter(obj, name)
     return ok and tostring(value) or "?"
 end
 
--- Returns the elements of an array returned by a game method as a Lua list. REFramework
--- builds differ: the result can be a SystemArray wrapper, a plain Lua table, or a managed
--- System.Array object without the wrapper's methods.
+-- Returns the elements of an array returned by a game method as a Lua list.
+-- REFramework caches Lua wrappers by object address and does not hold short-lived objects
+-- (such as the array findComponents returns). When the game reuses an address, the cached
+-- wrapper of the previous object comes back, so the array may arrive as a plain object
+-- without get_elements(). System.Array's own methods only need the address, so they work
+-- whatever the wrapper is; REFramework's SystemArray uses the same two methods.
+local SYSTEM_ARRAY = sdk.find_type_definition("System.Array")
+local ARRAY_LENGTH = SYSTEM_ARRAY and SYSTEM_ARRAY:get_method("GetLength")
+local ARRAY_VALUE = SYSTEM_ARRAY and SYSTEM_ARRAY:get_method("GetValue(System.Int32)")
+
 local function array_elements(array)
     if array == nil then return {} end
     if type(array) == "table" then return array end
-    if array.get_elements ~= nil then return array:get_elements() end
-    local ok, length = pcall(array.call, array, "get_Length")
-    if ok and type(length) == "number" then
-        local elements = {}
-        for i = 0, length - 1 do
-            elements[#elements + 1] = array:call("GetValue(System.Int32)", i)
-        end
-        return elements
+    if ARRAY_LENGTH == nil or ARRAY_VALUE == nil then error("System.Array methods not found") end
+    local elements = {}
+    for i = 0, ARRAY_LENGTH:call(array, 0) - 1 do
+        elements[#elements + 1] = ARRAY_VALUE:call(array, i)
     end
-    local name = "?"
-    pcall(function() name = array:get_type_definition():get_full_name() end)
-    error(string.format("cannot read array: Lua type %s, game type %s", type(array), name))
+    return elements
 end
 
 local function find_movie(object_name)
