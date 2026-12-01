@@ -39,6 +39,18 @@ Delete these from the game folder:
 | Norgan Salmon / Aged / Rotten | Alpine Hare Meat / Aged / Rotten |
 
 
+## Plans
+
+In progress:
+
+- Fish-specific buffs: each fish gets its own buff values instead of copying the matching meat, and you can tune them in a config file.
+
+Long-term ideas:
+
+- A fuller camp cooking system: recipes that combine fish, meat and other ingredients into meals with their own effects, in the spirit of Monster Hunter's meals.
+
+No release dates: these are plans, not promises.
+
 ## Bug reports
 
 Open the REFramework menu → **Fish Cooking** → **Copy report to clipboard** and paste the text into your report, together with what you cooked and what you saw.
