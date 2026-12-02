@@ -4,6 +4,13 @@ local M = {}
 
 local SEEDS = { "app.ItemManager", "app.CampManager", "app.GuiManager", "app.CharacterManager" }
 local KEYWORDS = { "camp", "cook", "item", "fish", "meat", "food", "buff", "status", "movie", "grill" }
+
+-- Preset for the Thermal (cold resistance) question: where armor keeps it and where the total is read.
+M.COLD = {
+    seeds = { "app.ItemManager", "app.CharacterManager", "app.HumanSpecialBuffManager", "app.Human" },
+    keywords = { "cold", "thermal", "chill", "warm", "armor", "equip", "resist", "special" },
+    output = "fish_cooking/recon_cold.json",
+}
 local MAX_DEPTH = 3
 local MAX_TYPES = 20000
 local OUTPUT = "fish_cooking/recon_types.json"
@@ -14,9 +21,9 @@ local function type_name(t)
     return (ok and name) or "?"
 end
 
-local function is_relevant(name)
+local function is_relevant(name, keywords)
     local lower = name:lower()
-    for _, keyword in ipairs(KEYWORDS) do
+    for _, keyword in ipairs(keywords) do
         if lower:find(keyword, 1, true) then return true end
     end
     return false
@@ -84,10 +91,15 @@ function M.describe_tree(name)
     return result
 end
 
-function M.run()
+-- opts (optional): { seeds = {...}, keywords = {...}, output = "fish_cooking/...json" }
+function M.run(opts)
+    opts = opts or {}
+    local seeds = opts.seeds or SEEDS
+    local keywords = opts.keywords or KEYWORDS
+    local output = opts.output or OUTPUT
     local visited, order, details = {}, {}, {}
     local queue = {}
-    for _, name in ipairs(SEEDS) do
+    for _, name in ipairs(seeds) do
         queue[#queue + 1] = { name = name, depth = 0 }
         visited[name] = true
     end
@@ -102,7 +114,7 @@ function M.run()
             order[#order + 1] = item.name
             local ok, desc, refs = pcall(describe, t)
             if ok then
-                if item.depth == 0 or is_relevant(item.name) then details[item.name] = desc end
+                if item.depth == 0 or is_relevant(item.name, keywords) then details[item.name] = desc end
                 if item.depth < MAX_DEPTH then
                     for _, ref in ipairs(refs) do
                         -- Generic and array names embed the game types they hold, so pull those out too.
@@ -124,11 +136,31 @@ function M.run()
     local detail_count = 0
     for _ in pairs(details) do detail_count = detail_count + 1 end
 
-    local saved = json.dump_file(OUTPUT, { all_types = order, details = details })
+    local saved = json.dump_file(output, { all_types = order, details = details })
     local summary = string.format("visited %d types, described %d, saved=%s -> reframework/data/%s",
-        #order, detail_count, tostring(saved), OUTPUT)
+        #order, detail_count, tostring(saved), output)
     log.info("[FishCooking] recon_types: " .. summary)
     return summary
+end
+
+-- Reads the player's Thermal (cold resistance): the total the cold penalty uses and the part from buffs.
+-- Read only; names come from recon_cold.json.
+function M.read_thermal()
+    local manager = sdk.get_managed_singleton("app.CharacterManager")
+    if manager == nil then return "thermal: no CharacterManager" end
+    local human = manager:call("get_ManualPlayerHuman")
+    if human == nil then return "thermal: no player" end
+    local parts = {}
+    local penalty = human:call("get_ColdPenaltyController")
+    parts[#parts + 1] = "total " .. (penalty and tostring(penalty:get_field("ColdResistFactor")) or "?")
+    local buffs = human:get_field("SpecialBuffManager")
+    if buffs ~= nil then
+        parts[#parts + 1] = "from buffs " .. tostring(buffs:call("getColdResistFactor"))
+        parts[#parts + 1] = "buff active " .. tostring(buffs:call("isColdResist"))
+    end
+    local text = "thermal: " .. table.concat(parts, ", ")
+    log.info("[FishCooking] " .. text)
+    return text
 end
 
 return M

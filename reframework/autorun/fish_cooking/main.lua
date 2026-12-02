@@ -139,6 +139,15 @@ local function draw_dev_buttons()
     if imgui.button("Dump cooking-related types") then
         dev_status.types = run(function() return require("fish_cooking/recon_types").run() end)
     end
+    if imgui.button("Dump cold-related types") then
+        dev_status.cold = run(function()
+            local recon_types = require("fish_cooking/recon_types")
+            return recon_types.run(recon_types.COLD)
+        end)
+    end
+    if imgui.button("Read Thermal") then
+        dev_status.thermal = run(function() return require("fish_cooking/recon_types").read_thermal() end)
+    end
 end
 
 re.on_draw_ui(function()

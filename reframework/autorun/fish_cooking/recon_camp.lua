@@ -5,7 +5,7 @@ local types = require("fish_cooking/recon_types")
 local M = {}
 
 local OUTPUT = "fish_cooking/recon_camp.json"
-local MAX_CALLS = 400
+local MAX_CALLS = 3000
 
 local HOOKS = {
     ["app.GuiManager"] = { "requestCampMeatSelect", "deleteCampMeat", "requestMenuUI" },
@@ -19,6 +19,10 @@ local HOOKS = {
     ["app.ItemManager"] = { "deleteItem", "deletePartyItem" },
     ["app.ui041901"] = { "setMeatMode", "setupList", "setupBuff" },
 }
+
+-- Every method of these types is traced, except per-frame and accessor ones.
+local TRACE_ALL = { "app.ui041901", "app.CampController" }
+local TRACE_SKIP = { "^getBuffMessage", "^update", "^get_", "^set_", "^onMouse", "^lateUpdate", "^%.c?ctor", "^<" }
 
 -- Called too often to trace; only the call count and the last return value are kept.
 local COUNTED = {
@@ -145,8 +149,32 @@ local function install_group(group, hook_fn, required)
     end
 end
 
+local function install_all(type_names)
+    local group = {}
+    for _, owner_name in ipairs(type_names) do
+        local owner = sdk.find_type_definition(owner_name)
+        local names, seen = {}, {}
+        if owner ~= nil then
+            for _, method in ipairs(owner:get_methods()) do
+                local name = method:get_name()
+                local skip = seen[name] or (HOOKS[owner_name] and table.concat(HOOKS[owner_name], " "):find(name, 1, true))
+                for _, pattern in ipairs(TRACE_SKIP) do
+                    if name:find(pattern) then skip = true end
+                end
+                if not skip then
+                    seen[name] = true
+                    names[#names + 1] = name
+                end
+            end
+        end
+        group[owner_name] = names
+    end
+    install_group(group, hook_method, false)
+end
+
 function M.install_hooks()
     install_group(HOOKS, hook_method, true)
+    install_all(TRACE_ALL)
     install_group(COUNTED, count_method, false)
     log.info(string.format("[FishCooking] recon_camp: hooked %d methods, %d errors", hooked_count, #hook_errors))
 end
