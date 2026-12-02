@@ -85,6 +85,7 @@ local patched = {}      -- { param = request object, original = movie ID } to un
 local stream_job = nil  -- see start_stream_job
 local last_info = "none"
 local stream_info = "none"
+local request_info = "none"  -- the last movie request seen while a fish was selected
 local errors = {}
 local note = function(_label, _values) end
 
@@ -134,7 +135,10 @@ end
 
 local function start_stream_job(fish_id, movie_id)
     local video = test_video or VIDEOS[fish_id]
-    if video.size == nil then return end
+    if video.size == nil then
+        stream_info = string.format("fish %d, mv%d: no video files, meat movie kept", fish_id, movie_id)
+        return
+    end
     stream_job = {
         fish = fish_id, object = "mv" .. movie_id,
         stream = { path = video.path, size = video.size, duration_ms = video.duration_ms },
@@ -151,7 +155,12 @@ local function patch(param, method_name)
     note("movies: DemoMediator." .. method_name, { movie_id })
 
     local day = pending and GAME_DAY_MOVIE[pending.camp]
-    local for_fish = pending ~= nil and (movie_id == day or movie_id == day + 1)
+    local for_fish = pending ~= nil and day ~= nil and (movie_id == day or movie_id == day + 1)
+    if pending ~= nil then
+        request_info = string.format("mv%s via %s, fish %d (meal kind %s, expects mv%s/mv%s)%s",
+            tostring(movie_id), method_name, pending.fish, tostring(pending.camp), tostring(day),
+            day and tostring(day + 1) or "?", for_fish and "" or " - NOT the fish's movie")
+    end
 
     if for_fish and VIDEOS[pending.fish] ~= nil then
         if method_name == "requestLoad" then start_stream_job(pending.fish, movie_id) end
@@ -332,6 +341,12 @@ re.on_frame(function()
         pcall(restore_stream, "error")
         stream_job = nil
     elseif stream_job.frames <= 0 then
+        if stream_job.phase == "waiting" then
+            fail(string.format("fish %d: movie object %s not found in %d frames", stream_job.fish,
+                stream_job.object, STREAM_JOB_FRAMES))
+            stream_info = string.format("fish %d, %s: movie object not found, meat movie kept",
+                stream_job.fish, stream_job.object)
+        end
         pcall(restore_stream, "timeout")
         stream_job = nil
     end
@@ -378,6 +393,7 @@ function M.status()
         "  last video: " .. stream_info,
         "  selected fish: " .. (pending and tostring(pending.fish) or "none"),
         "  movie requests: " .. stats.requests_seen,
+        "  last fish request: " .. request_info,
     }
     if stats.replaced > 0 then lines[#lines + 1] = "  game movie swaps: " .. stats.replaced .. ", last " .. last_info end
     if test_video ~= nil then lines[#lines + 1] = "  test video: " .. test_video.name end

@@ -79,49 +79,60 @@ end
 
 local function keep(retval) return retval end
 
--- The game calls setMeatListSub(itemId, characterId) for each meat it knows. After its first
--- call for a character we repeat the call for every fish, so the game's own code adds the rows.
+-- The game calls setMeatListSub(itemId, characterId) for each meat of each party member and then,
+-- if no row came out of it, adds the meat an Orienteer pawn procures. So the fish rows are added
+-- only when setupList starts: by then that check is done, and the pawn's meat stays in the menu.
+-- The rows are added by calling setMeatListSub for every fish and every character the game
+-- asked about, so the game's own code creates them (only for fish someone actually has).
+local characters = {}  -- character IDs in the order the game asked about them, for this menu
+local injected = false -- fish rows already added to this menu
+
 local function hook_rows()
-    local method = find_method("app.ui041901", "setMeatListSub")
-    if method == nil then return end
-
-    local injecting = false
-    local injected_for = {}
-    local current_ui, current_chara = nil, nil
-
     local reset = find_method("app.ui041901", "setMeatMode")
     if reset ~= nil then
         sdk.hook(reset, function()
-            injected_for = {}
+            characters = {}
+            injected = false
             selected_item = nil
             notify("on_menu_open")
         end, keep)
     end
 
-    sdk.hook(method,
-        function(args)
-            if injecting then return end
-            current_ui = sdk.to_managed_object(args[2])
-            current_chara = low32(args[4])
-            stats.list_calls = stats.list_calls + 1
-        end,
-        function(retval)
-            if injecting or current_ui == nil or injected_for[current_chara] then return retval end
-            injected_for[current_chara] = true
-            injecting = true
-            for _, fish in ipairs(FISH) do
-                local ok, err = pcall(current_ui.call, current_ui, "setMeatListSub", fish.id, current_chara)
-                if not ok then fail("setMeatListSub(" .. fish.id .. "): " .. tostring(err)) end
-            end
-            injecting = false
-            return retval
-        end)
+    local method = find_method("app.ui041901", "setMeatListSub")
+    if method == nil then return end
+    sdk.hook(method, function(args)
+        if injected then return end
+        local chara = low32(args[4])
+        stats.list_calls = stats.list_calls + 1
+        note("camp: setMeatListSub", { low32(args[3]), chara })
+        for _, known in ipairs(characters) do
+            if known == chara then return end
+        end
+        characters[#characters + 1] = chara
+    end, keep)
+end
+
+local function add_fish_rows(ui)
+    injected = true
+    for _, chara in ipairs(characters) do
+        for _, fish in ipairs(FISH) do
+            local ok, err = pcall(ui.call, ui, "setMeatListSub", fish.id, chara)
+            if not ok then fail("setMeatListSub(" .. fish.id .. "): " .. tostring(err)) end
+        end
+    end
 end
 
 -- Runs after all rows exist and before the game builds the visible list from them.
 local function disguise_rows(ui)
     local rows = ui:get_field("Info_list")
     if rows == nil then return fail("Info_list is nil") end
+
+    local row_ids = {}
+    for i = 0, rows:call("get_Count") - 1 do
+        local row = rows:call("get_Item", i)
+        row_ids[#row_ids + 1] = tostring(row:get_field("Id")) .. "x" .. tostring(row:get_field("Num"))
+    end
+    note("camp: menu rows (id x count)", row_ids)
 
     for i = 0, rows:call("get_Count") - 1 do
         local row = rows:call("get_Item", i)
@@ -140,8 +151,12 @@ local function hook_list_setup()
     if method == nil then return end
 
     sdk.hook(method, function(args)
-        local ok, err = pcall(disguise_rows, sdk.to_managed_object(args[2]))
-        if not ok then fail("disguise_rows: " .. tostring(err)) end
+        local ok, err = pcall(function()
+            local ui = sdk.to_managed_object(args[2])
+            if not injected then add_fish_rows(ui) end
+            disguise_rows(ui)
+        end)
+        if not ok then fail("setupList: " .. tostring(err)) end
     end, keep)
 end
 
