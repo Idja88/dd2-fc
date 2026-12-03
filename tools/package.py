@@ -32,11 +32,13 @@ def main():
 
     files = list(SCRIPTS)
     for name in MOVIES:
-        header = f"natives/STM/Movie/mv/{name}/{name}.mov.1.X64"
-        stream = f"natives/STM/streaming/Movie/mv/{name}/{name}.mov.1.X64"
-        if os.path.getsize(os.path.join(ROOT, header)) != HEADER_SIZE:
-            sys.exit(f"{header}: unexpected size")
-        files += [header, stream]
+        # Each movie comes in two variants, like the game's: 1080p and 4K ("_00").
+        for variant in (name, name + "_00"):
+            header = f"natives/STM/Movie/mv/{name}/{variant}.mov.1.X64"
+            stream = f"natives/STM/streaming/Movie/mv/{name}/{variant}.mov.1.X64"
+            if os.path.getsize(os.path.join(ROOT, header)) != HEADER_SIZE:
+                sys.exit(f"{header}: unexpected size")
+            files += [header, stream]
 
     os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
     target = os.path.join(ROOT, "dist", f"FishCooking-{version}.zip")

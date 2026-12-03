@@ -12,6 +12,10 @@
 -- The game plays the meat's movie as usual (object "mv<ID>", sound included), but before the
 -- video starts loading, the path, stream size and bitrate in the movie's native video resource
 -- are rewritten in memory to the fish's movie, and put back once the video is open.
+--
+-- Every game movie exists twice: 1080p (object "mv<ID>", Movie/mv/mv<ID>/mv<ID>.mov) and 4K
+-- (object "mv<ID>_00", .../mv<ID>_00.mov), and the game picks one (on high resolutions, 4K).
+-- So every fish movie has both variants too: fcNNNN and fcNNNN_00.
 local memory = require("fish_cooking/memory")
 
 local M = {}
@@ -22,15 +26,23 @@ local TAG = "[FishCooking] "
 -- Example: [800] = { day = 7000, night = 7001 } plays the rotten meat movie for Norgan Salmon.
 local MOVIES = {}
 
--- The fish's own movies. path: resource path, exactly as long as a game movie's path;
--- duration_ms: length of the video; size: stream file size, read at install.
+-- Movie variants: the suffix of the file and object names, and how the report calls it.
+local VARIANTS = { { key = "normal", suffix = "", label = "1080p" }, { key = "uhd", suffix = "_00", label = "4K" } }
+
+-- The fish's own movies, one entry per variant. path: resource path, exactly as long as the
+-- game movie's path of the same variant; size: stream file size, read at install.
 local function own_movie(name, duration_ms)
-    return {
-        name = name, duration_ms = duration_ms,
-        path = string.format("Movie/mv/%s/%s.mov", name, name),
-        header = string.format("$natives/STM/Movie/mv/%s/%s.mov.1.X64", name, name),
-        stream = string.format("$natives/STM/streaming/Movie/mv/%s/%s.mov.1.X64", name, name),
-    }
+    local movie = { name = name, duration_ms = duration_ms, variants = {} }
+    for _, variant in ipairs(VARIANTS) do
+        local file = name .. variant.suffix
+        movie.variants[variant.key] = {
+            name = file,
+            path = string.format("Movie/mv/%s/%s.mov", name, file),
+            header = string.format("$natives/STM/Movie/mv/%s/%s.mov.1.X64", name, file),
+            stream = string.format("$natives/STM/streaming/Movie/mv/%s/%s.mov.1.X64", name, file),
+        }
+    end
+    return movie
 end
 local SHOREFISH = own_movie("fc0101", 9300)
 local TIDESWIMMER = own_movie("fc0102", 9300)
@@ -62,7 +74,6 @@ local RESOURCE = {
     stream_size = 0x88,  -- u64
     path = 0xA0,         -- UTF-16, inline
 }
-local PATH_CHARS = 26
 local STREAM_JOB_FRAMES = 900  -- how long to follow the movie object after its load request
 local RESTORE_AT_PLAY_STATE = 3
 
@@ -115,18 +126,21 @@ end
 local function check_files()
     local missing = {}
     for _, movie in ipairs(OWN_MOVIES) do
-        movie.size = nil
-        local stream = io.open(movie.stream, "rb")
-        if stream ~= nil then
-            movie.size = stream:seek("end")
-            stream:close()
-        end
-        if movie.size == nil or movie.size == 0 then
-            missing[#missing + 1] = movie.name .. " video"
-            movie.size = nil
-        elseif read_file(movie.header) ~= HEADER then
-            missing[#missing + 1] = movie.name .. " header"
-            movie.size = nil
+        for _, variant in ipairs(VARIANTS) do
+            local files = movie.variants[variant.key]
+            files.size = nil
+            local stream = io.open(files.stream, "rb")
+            if stream ~= nil then
+                files.size = stream:seek("end")
+                stream:close()
+            end
+            if files.size == nil or files.size == 0 then
+                missing[#missing + 1] = files.name .. " video"
+                files.size = nil
+            elseif read_file(files.header) ~= HEADER then
+                missing[#missing + 1] = files.name .. " header"
+                files.size = nil
+            end
         end
     end
     files_info = #missing == 0 and "all present" or ("MISSING: " .. table.concat(missing, ", "))
@@ -135,15 +149,9 @@ end
 
 local function start_stream_job(fish_id, movie_id)
     local video = test_video or VIDEOS[fish_id]
-    if video.size == nil then
-        stream_info = string.format("fish %d, mv%d: no video files, meat movie kept", fish_id, movie_id)
-        return
-    end
     stream_job = {
-        fish = fish_id, object = "mv" .. movie_id,
-        stream = { path = video.path, size = video.size, duration_ms = video.duration_ms },
-        game_path = string.format("Movie/mv/mv%d/mv%d.mov", movie_id, movie_id),
-        frames = STREAM_JOB_FRAMES, phase = "waiting",
+        fish = fish_id, movie_id = movie_id, video = video, object = "mv" .. movie_id,
+        frames = STREAM_JOB_FRAMES, phase = "waiting", seen = {},
     }
     note("movies: waiting for object " .. stream_job.object, { fish_id, movie_id })
 end
@@ -239,15 +247,23 @@ local function array_elements(array)
     return elements
 end
 
-local function find_movie(object_name)
+-- Looks for the movie object of either variant ("mv7051" or "mv7051_00"). Returns the movie
+-- component and its variant; names of other movie objects go into `seen` for the report.
+local function find_movie(object_name, seen)
     local scene_manager = sdk.get_native_singleton("via.SceneManager")
     local scene = sdk.call_native_func(scene_manager, sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
     local found = scene and scene:call("findComponents(System.Type)", sdk.typeof("via.movie.Movie"))
     for _, movie in ipairs(array_elements(found)) do
         local game_object = movie and movie:call("get_GameObject")
-        if game_object ~= nil and game_object:call("get_Name") == object_name then return movie end
+        local name = game_object and game_object:call("get_Name")
+        if name ~= nil then
+            for _, variant in ipairs(VARIANTS) do
+                if name == object_name .. variant.suffix then return movie, variant end
+            end
+            seen[name] = true
+        end
     end
-    return nil
+    return nil, nil
 end
 
 local function log_stream(text)
@@ -263,13 +279,14 @@ local function patch_stream(movie)
     local resource = holder:read_qword(0x10)
     if resource < 0x10000 or resource % 8 ~= 0 then error("unexpected resource pointer") end
 
+    local path_chars = #job.game_path
     local length = string.unpack("<I4", memory.read(resource + RESOURCE.path_length, 4))
-    local current = memory.read(resource + RESOURCE.path, PATH_CHARS * 2)
-    if length ~= PATH_CHARS or current ~= utf16(job.game_path) then
+    local current = memory.read(resource + RESOURCE.path, path_chars * 2)
+    if length ~= path_chars or current ~= utf16(job.game_path) then
         error("resource does not hold " .. job.game_path .. " (length " .. length .. ", bytes " .. memory.hex(current) .. ")")
     end
-    local new_path = job.stream.path or job.game_path
-    if #new_path ~= PATH_CHARS then error("stream path must be " .. PATH_CHARS .. " characters") end
+    local new_path = job.stream.path
+    if #new_path ~= path_chars then error("stream path must be " .. path_chars .. " characters") end
 
     job.resource = resource
     job.saved = {
@@ -285,8 +302,8 @@ local function patch_stream(movie)
 
     stats.streams_patched = stats.streams_patched + 1
     local short_name = function(movie_path) return movie_path:match("([%w_]+)%.mov$") or movie_path end
-    stream_info = string.format("fish %d, %s -> %s, play state %s, frame %d", job.fish,
-        short_name(job.game_path), short_name(new_path), getter(movie, "get_InternalState"),
+    stream_info = string.format("fish %d, %s -> %s (%s), play state %s, frame %d", job.fish,
+        short_name(job.game_path), short_name(new_path), job.variant_label, getter(movie, "get_InternalState"),
         STREAM_JOB_FRAMES - job.frames)
     note("movies: stream patched", { job.fish, STREAM_JOB_FRAMES - job.frames })
     log_stream(string.format("%s -> %s (resource path now %s)", job.game_path, new_path,
@@ -306,12 +323,24 @@ end
 local function step_stream()
     local job = stream_job
     if job.phase == "waiting" then
-        local movie = find_movie(job.object)
+        local movie, variant = find_movie(job.object, job.seen)
         if movie == nil then return end
+        local files = job.video.variants[variant.key]
+        if files.size == nil then
+            stream_info = string.format("fish %d, %s%s: no %s video files, meat movie kept",
+                job.fish, job.object, variant.suffix, variant.label)
+            job.phase = "done"
+            return
+        end
+        local object = job.object .. variant.suffix
+        job.variant_label = variant.label
+        job.stream = { path = files.path, size = files.size, duration_ms = job.video.duration_ms }
+        job.game_path = string.format("Movie/mv/%s/%s.mov", job.object, object)
         job.movie = movie:add_ref()
         if patch_stream(movie) then job.phase = "patched" end
         return
     end
+    if job.phase == "done" then return end
 
     local movie = job.movie
     local play_state = getter(movie, "get_InternalState")
@@ -342,8 +371,12 @@ re.on_frame(function()
         stream_job = nil
     elseif stream_job.frames <= 0 then
         if stream_job.phase == "waiting" then
-            fail(string.format("fish %d: movie object %s not found in %d frames", stream_job.fish,
-                stream_job.object, STREAM_JOB_FRAMES))
+            local seen = {}
+            for name in pairs(stream_job.seen) do seen[#seen + 1] = name end
+            table.sort(seen)
+            fail(string.format("fish %d: movie object %s not found in %d frames (movie objects seen: %s)",
+                stream_job.fish, stream_job.object, STREAM_JOB_FRAMES,
+                #seen > 0 and table.concat(seen, ", ", 1, math.min(#seen, 8)) or "none"))
             stream_info = string.format("fish %d, %s: movie object not found, meat movie kept",
                 stream_job.fish, stream_job.object)
         end

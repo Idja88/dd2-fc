@@ -1,4 +1,4 @@
-local VERSION = "1.0.2"
+local VERSION = "1.0.3"
 local TAG = "[FishCooking] "
 
 -- Development only: loads the recon modules (call traces, dumps, test bench) and their buttons.
