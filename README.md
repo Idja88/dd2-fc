@@ -6,8 +6,8 @@ Mod page on [Nexus Mods](https://www.nexusmods.com/dragonsdogma2/mods/2799).
 
 ## Features
 
-- Shorefish, Tideswimmer, Dried Fish, Exquisite Dried Fish and Norgan Salmon can be cooked at camp, aged and rotten variants too.
-- Each kind of fish has its own cooking video.
+- Each kind of fish can be cooked at camp, aged and rotten variants too.
+- Each kind of fish has its own 4K cooking video.
 - No game files are replaced.
 
 ## Installation
