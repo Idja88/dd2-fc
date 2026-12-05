@@ -145,6 +145,12 @@ local function draw_dev_buttons()
             return recon_types.run(recon_types.COLD)
         end)
     end
+    if imgui.button("Find meat ID list") then
+        dev_status.meat_list = run(function() return require("fish_cooking/recon_types").find_meat_list() end)
+    end
+    if imgui.button("Find cooking gimmicks") then
+        dev_status.cooking = run(function() return require("fish_cooking/recon_types").find_cooking_gimmicks() end)
+    end
     if imgui.button("Read Thermal") then
         dev_status.thermal = run(function() return require("fish_cooking/recon_types").read_thermal() end)
     end

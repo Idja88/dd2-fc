@@ -12,17 +12,20 @@ local HOOKS = {
     ["app.CampManager"] = { "requestMeal", "onMealMovieLoadEnd", "onMealMoviePlayStart", "onMealMoviePlayEnd" },
     ["app.CampController"] = {
         "requestMeal", "requestMealMovieLoad", "requestMealMovie", "createMovieParam",
-        "startMealBuff", "notifyMealEnd", "setHaveMeat",
+        "startMealBuff", "notifyMealEnd", "setHaveMeat", "checkHaveMeat", "set_IsHaveMeat", "get_IsHaveMeat",
     },
     ["app.HumanSpecialBuffManager"] = { "startBuff", "startMeatStaminaInfinityBuff" },
     ["app.CampSaveContext"] = { "notifyMeal" },
-    ["app.ItemManager"] = { "deleteItem", "deletePartyItem" },
+    ["app.ItemManager"] = {
+        "deleteItem", "deletePartyItem", "isHaveParty", "getHavePartyNum", "isHaveAll", "getHaveAllNum",
+        "isHave", "getHaveNum",
+    },
     ["app.ui041901"] = { "setMeatMode", "setupList", "setupBuff" },
 }
 
 -- Every method of these types is traced, except per-frame and accessor ones.
-local TRACE_ALL = { "app.ui041901", "app.CampController" }
-local TRACE_SKIP = { "^getBuffMessage", "^update", "^get_", "^set_", "^onMouse", "^lateUpdate", "^%.c?ctor", "^<" }
+local TRACE_ALL = { "app.ui041901", "app.CampController", "app.CampManager", "app.Gm80_060", "app.GmCamp_30", "app.GmCamp_00" }
+local TRACE_SKIP = { "^getBuffMessage", "^getItemData$", "^update", "^get_", "^set_", "^onMouse", "^lateUpdate", "^%.c?ctor", "^<" }
 
 -- Called too often to trace; only the call count and the last return value are kept.
 local COUNTED = {
@@ -56,7 +59,10 @@ local hooked_count = 0
 local seen_ui = {}
 local counters = {}
 
+local paused = false  -- set while save() dumps game data, so the dump does not flood the trace
+
 local function push(entry)
+    if paused then return end
     local last = calls[#calls]
     if last ~= nil and last.m == entry.m and last.sig == entry.sig then
         last.n = (last.n or 1) + 1
@@ -328,6 +334,14 @@ local function dump_buff_levels(camp_enum)
 end
 
 function M.save()
+    paused = true
+    local ok, result = pcall(M.save_unpaused)
+    paused = false
+    if not ok then error(result) end
+    return result
+end
+
+function M.save_unpaused()
     local out = { hooked_count = hooked_count, hook_errors = hook_errors, calls = calls, counters = counters }
     local failed = {}
 
